@@ -1,0 +1,35 @@
+name: Build John xgg Plexi (Windows)
+on:
+  push:
+    paths: ['JohnXggPlexi*.zip', '.github/workflows/build-plexi.yml']
+  workflow_dispatch:
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descompactar o zip do projeto
+        run: |
+          $zip = Get-ChildItem -Path . -Filter "JohnXggPlexi*.zip" -File | Select-Object -First 1
+          if (-not $zip) { throw "Envie o JohnXggPlexi.zip para a raiz do repositorio." }
+          Expand-Archive -Path $zip.FullName -DestinationPath src_plexi -Force
+          $cm = Get-ChildItem -Path src_plexi -Recurse -Filter CMakeLists.txt | Select-Object -First 1
+          "SRC=$($cm.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Configurar (CMake baixa JUCE e NAM)
+        run: cmake -S "$env:SRC" -B "$env:SRC/build" -A x64
+      - name: Compilar
+        run: cmake --build "$env:SRC/build" --config Release --parallel
+      - name: Reunir arquivos
+        run: |
+          $a = "$env:SRC/build/JohnXggPlexi_artefacts/Release"
+          New-Item out -ItemType Directory | Out-Null
+          Copy-Item "$a/VST3" out/VST3 -Recurse
+          Copy-Item "$a/Standalone" out/Standalone -Recurse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JohnXggPlexi-Windows
+          path: out
+          
